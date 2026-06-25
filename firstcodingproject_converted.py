@@ -27,6 +27,10 @@ import torch.optim as optim
 from torch.utils.data import TensorDataset, DataLoader
 from sklearn.linear_model import LogisticRegression
 from sklearn.model_selection import cross_val_score, StratifiedKFold
+from sklearn.preprocessing import PolynomialFeatures
+
+np.random.seed(42)
+torch.manual_seed(42)
 
 # %% [cell 3: code]
 # Load the dataset from the CSV file
@@ -102,14 +106,14 @@ def training_loop(model, optimizer, loss_fn, train_loader, epochs=100):
             )
 
 # %% [cell 7: code]
-def prediction_loop(model, X_test):
+def prediction_loop(model, X_test, threshold=0.5):
     model.eval()
 
     with torch.no_grad():
         test_outputs = model(X_test)
         test_probs = torch.sigmoid(test_outputs)
 
-        predictions = (test_probs >= 0).float().squeeze().numpy()
+        predictions = (test_probs >= threshold).float().squeeze().numpy()
 
         submission_df = pd.DataFrame({
             'PassengerId': data_df2['PassengerId'],
@@ -142,6 +146,64 @@ def split_data(x, y):
     return x_train, x_val, y_train, y_val
 
 # %% [cell 10: code]
+def add_logistic_relationship_features(train_x, test_x, y, top_n=8):
+    """Use logistic regression coefficients to select useful pairwise features."""
+    interaction_builder = PolynomialFeatures(
+        degree=2,
+        interaction_only=True,
+        include_bias=False
+    )
+
+    train_candidates = interaction_builder.fit_transform(train_x)
+    test_candidates = interaction_builder.transform(test_x)
+    candidate_names = interaction_builder.get_feature_names_out(train_x.columns)
+
+    logistic_model = LogisticRegression(
+        penalty="l1",
+        solver="liblinear",
+        C=0.5,
+        max_iter=1000,
+        random_state=42
+    )
+    logistic_model.fit(train_candidates, y)
+
+    coefficient_scores = pd.Series(
+        np.abs(logistic_model.coef_[0]),
+        index=candidate_names
+    )
+
+    interaction_scores = coefficient_scores[
+        coefficient_scores.index.str.contains(" ")
+    ].sort_values(ascending=False)
+
+    selected_interactions = interaction_scores.head(top_n).index.tolist()
+
+    train_with_relationships = train_x.copy()
+    test_with_relationships = test_x.copy()
+
+    train_candidates_df = pd.DataFrame(
+        train_candidates,
+        columns=candidate_names,
+        index=train_x.index
+    )
+    test_candidates_df = pd.DataFrame(
+        test_candidates,
+        columns=candidate_names,
+        index=test_x.index
+    )
+
+    for feature_name in selected_interactions:
+        safe_name = "LR_" + feature_name.replace(" ", "_x_")
+        train_with_relationships[safe_name] = train_candidates_df[feature_name]
+        test_with_relationships[safe_name] = test_candidates_df[feature_name]
+
+    print("Logistic regression relationship features:")
+    for feature_name, score in interaction_scores.head(top_n).items():
+        print(f"  {feature_name}: {score:.4f}")
+
+    return train_with_relationships, test_with_relationships
+
+# %% [cell 11: code]
 from sklearn.model_selection import StratifiedKFold
 
 def cross_validate_neural_network(x, y, threshold=0.35, epochs=100):
@@ -202,7 +264,7 @@ def cross_validate_neural_network(x, y, threshold=0.35, epochs=100):
     print(f"Average Loss: {sum(fold_losses) / len(fold_losses):.4f}")
     print(f"Average Accuracy: {sum(fold_accuracies) / len(fold_accuracies):.4f}")
 
-# %% [cell 11: code]
+# %% [cell 12: code]
 features = ['Pclass', 'Sex', 'Age', 'SibSp', 'Parch', 'Fare', 'Embarked']
 target = 'Survived'
 
@@ -214,8 +276,14 @@ train_df_processed, test_df_processed = preprocess_data(
 train_df_processed = train_df_processed.astype(float)
 test_df_processed = test_df_processed.astype(float)
 
-x = train_df_processed
 y = data_df3[target]
+
+x, test_df_processed = add_logistic_relationship_features(
+    train_x=train_df_processed,
+    test_x=test_df_processed,
+    y=y,
+    top_n=8
+)
 
 def init_model(input_dim):
     model = nn.Sequential(
@@ -231,7 +299,7 @@ def init_model(input_dim):
 cross_validate_neural_network(
     x=x,
     y=y,
-    threshold=0.35,
+    threshold=0.50,
     epochs=100
 )
 
@@ -264,18 +332,32 @@ with torch.no_grad():
     val_outputs = model(x_valid_tensor)
     val_loss = loss_fn(val_outputs, y_valid_tensor)
 
-    val_predictions = (val_outputs >= 0).float()
+    val_probs = torch.sigmoid(val_outputs)
+    val_predictions = (val_probs >= 0.50).float()
     val_accuracy = (val_predictions == y_valid_tensor).float().mean()
 
 print(f"Validation Loss: {val_loss.item():.4f}")
 print(f"Validation Accuracy: {val_accuracy.item():.4f}")
 
-# Predict Kaggle test data
-x_test = test_df_processed[x_train.columns]
+# Retrain on all labeled data before predicting Kaggle test data
+x_tensor, y_tensor = create_tensors(x, y)
+train_loader = create_data_loaders(x_tensor, y_tensor)
+model, optimizer, loss_fn = init_model(input_dim=x_tensor.shape[1])
+
+training_loop(
+    model=model,
+    optimizer=optimizer,
+    loss_fn=loss_fn,
+    train_loader=train_loader,
+    epochs=500
+)
+
+x_test = test_df_processed[x.columns]
 
 submission_df = prediction_loop(
     model=model,
-    X_test=torch.tensor(x_test.values, dtype=torch.float32)
+    X_test=torch.tensor(x_test.values, dtype=torch.float32),
+    threshold=0.50
 )
 
 submission_df.to_csv("submission.csv", index=False)
