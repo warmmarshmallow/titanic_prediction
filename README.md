@@ -6,7 +6,7 @@ This project is my solution to Kaggle's **Titanic: Machine Learning from Disaste
 
 ## Overview
 
-The goal of this competition is to build a machine learning model that predicts whether a passenger survived the sinking of the RMS Titanic. Using passenger information such as age, sex, ticket class, fare, family size, and embarkation port, the model learns patterns associated with survival and predicts the survival status of passengers in the test dataset. :contentReference[oaicite:0]{index=0}
+The goal of this competition is to build a machine learning model that predicts whether a passenger survived the sinking of the RMS Titanic. Using passenger information such as age, sex, ticket class, fare, family size, and embarkation port, the model learns patterns associated with survival and predicts the survival status of passengers in the test dataset. 
 
 ## Dataset
 
@@ -22,7 +22,7 @@ The competition provides:
   - Same passenger features
   - Survival labels removed for evaluation
 
-The dataset contains demographic, socioeconomic, and travel-related information for Titanic passengers. :contentReference[oaicite:1]{index=1}
+The dataset contains demographic, socioeconomic, and travel-related information for Titanic passengers.
 
 ## Project Pipeline
 
