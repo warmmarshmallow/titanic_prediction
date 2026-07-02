@@ -61,11 +61,7 @@ Some of the engineered features used in this project include:
 
 Submissions are evaluated using **Classification Accuracy**, which measures the percentage of passengers whose survival status is predicted correctly.
 
-\[
-\text{Accuracy}=\frac{\text{Number of Correct Predictions}}{\text{Total Number of Predictions}}
-\]
-
-Higher scores indicate better predictive performance. :contentReference[oaicite:2]{index=2}
+Higher scores indicate better predictive performance.
 
 ## Learning Objectives
 
