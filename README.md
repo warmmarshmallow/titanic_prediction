@@ -75,6 +75,7 @@ Through this project I practiced:
 - Model evaluation
 - Logistic Regression
 - End-to-end machine learning workflow for structured datasets
+- Ensemble learning
 
 ## Result
 
@@ -86,8 +87,5 @@ Potential improvements include:
 
 - More advanced feature engineering
 - Hyperparameter optimization
-- Cross-validation
-- Ensemble learning
 - Random Forests
 - Gradient Boosting (XGBoost, LightGBM, CatBoost)
-- Neural network architectures
